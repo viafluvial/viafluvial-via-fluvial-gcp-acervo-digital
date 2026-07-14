@@ -1,0 +1,414 @@
+PROMPT do Acervo Digital
+Você é um arquiteto cloud especialista em Google Cloud Platform, Terraform e boas práticas de governança em ambientes com foundation já existente.
+
+Contexto do Projeto
+A plataforma Via Fluvial já possui uma foundation GCP existente, com organização, billing, folders, projetos, rede, Shared VPC, clusters, service projects e estrutura base já provisionados. Este novo repositório se chama:
+
+viafluvial-via-fluvial-gcp-acervo-digital
+
+O objetivo deste repositório NÃO é recriar a foundation, NÃO é alterar a rede, NÃO é mexer em clusters existentes, NÃO é destruir recursos existentes e NÃO é refatorar a estrutura base já implantada.
+
+O objetivo é criar somente os recursos necessários para o domínio de Acervo Digital da plataforma Via Fluvial.
+
+Domínio de Negócio
+A plataforma Via Fluvial terá cadastro de barqueiros, barcos, acomodações dos barcos, imagens, vídeos e documentos.
+
+Cada barqueiro pode ser pessoa física ou jurídica, possuindo CPF ou CNPJ, mas CPF/CNPJ não devem ser usados em nomes públicos de buckets, URLs, caminhos de objetos ou CDN. A aplicação usará identificadores públicos como ownerPublicKey, boatPublicKey e mediaPublicKey.
+
+Cada barqueiro pode possuir um ou mais barcos.
+
+Cada barco pode possuir várias acomodações, como camarote, suíte, rede, banheiro, refeitório, deck, salão e áreas externas.
+
+Cada acomodação pode ter várias imagens e vídeos.
+
+A plataforma também terá imagens e vídeos para site, marketing, campanhas, redes sociais, banners, fluxo de venda e apresentações.
+
+Além disso, haverá documentos privados do barqueiro e documentos privados do barco, como CNPJ, contrato social, licença, autorização, vistoria, seguro, normas, documentos da embarcação, termos de responsabilidade e autorizações de uso de imagem.
+
+Todas as imagens e vídeos enviados por barqueiros devem passar por fluxo de aprovação administrativa antes de serem publicados. Nada enviado por usuário externo deve ir direto para CDN pública.
+
+Objetivo Técnico
+Criar, via Terraform, apenas os recursos GCP necessários para armazenamento, publicação controlada, segurança e governança do acervo digital.
+
+Recursos Obrigatórios
+1. Bucket de Quarentena
+Criar um bucket privado para uploads pendentes de análise.
+
+Nome lógico sugerido:
+
+viafluvial-acervo-digital-quarantine-{env}
+
+Finalidade:
+
+Armazenar imagens, vídeos e documentos recém-enviados, ainda não aprovados pela administração.
+
+Regras:
+
+Não deve ser público.
+
+Deve ter uniform bucket-level access habilitado.
+
+Deve ter public access prevention enforced.
+
+Deve ter versionamento opcional, configurável por variável.
+
+Deve ter lifecycle para remover arquivos temporários/reprovados após prazo configurável.
+
+Deve impedir exclusão acidental com force_destroy = false por padrão.
+
+Deve possuir labels do projeto, ambiente e domínio.
+
+2. Bucket Público de Mídia Aprovada
+Criar um bucket para imagens e vídeos aprovados para uso público.
+
+Nome lógico sugerido:
+
+viafluvial-acervo-digital-public-media-{env}
+
+Finalidade:
+
+Armazenar somente mídias aprovadas e publicáveis, como imagens de barcos, imagens de acomodações, vídeos curtos, banners, imagens de marketing, imagens do site e imagens usadas no fluxo de venda.
+
+Regras:
+
+O bucket deve ser preparado para servir conteúdo via Cloud CDN.
+
+Preferencialmente, o acesso público direto ao bucket deve ser evitado quando possível, priorizando entrega via Load Balancer/CDN.
+
+Deve ter uniform bucket-level access habilitado.
+
+Deve ter lifecycle para versões antigas, quando aplicável.
+
+Deve ter CORS configurável para os domínios da plataforma.
+
+Deve ter cache control adequado para mídia pública.
+
+Deve separar logicamente os caminhos por owner, boat, accommodation, marketing e site.
+
+Estrutura lógica esperada dos objetos:
+
+owners/{ownerPublicKey}/boats/{boatPublicKey}/accommodations/{ambienteCodigo}/images/original/{mediaPublicKey}
+owners/{ownerPublicKey}/boats/{boatPublicKey}/accommodations/{ambienteCodigo}/images/thumb/{mediaPublicKey}.webp
+owners/{ownerPublicKey}/boats/{boatPublicKey}/accommodations/{ambienteCodigo}/images/card/{mediaPublicKey}.webp
+owners/{ownerPublicKey}/boats/{boatPublicKey}/accommodations/{ambienteCodigo}/images/gallery/{mediaPublicKey}.webp
+owners/{ownerPublicKey}/boats/{boatPublicKey}/accommodations/{ambienteCodigo}/images/banner/{mediaPublicKey}.webp
+owners/{ownerPublicKey}/boats/{boatPublicKey}/accommodations/{ambienteCodigo}/images/slide/{mediaPublicKey}.jpg
+
+owners/{ownerPublicKey}/boats/{boatPublicKey}/accommodations/{ambienteCodigo}/videos/original/{mediaPublicKey}.mp4
+owners/{ownerPublicKey}/boats/{boatPublicKey}/accommodations/{ambienteCodigo}/videos/thumbnail/{mediaPublicKey}.jpg
+owners/{ownerPublicKey}/boats/{boatPublicKey}/accommodations/{ambienteCodigo}/videos/preview/{mediaPublicKey}.mp4
+owners/{ownerPublicKey}/boats/{boatPublicKey}/accommodations/{ambienteCodigo}/videos/streaming/{mediaPublicKey}/
+
+marketing/campaigns/{campaignSlug}/images/banner/{mediaPublicKey}.webp
+marketing/campaigns/{campaignSlug}/videos/preview/{mediaPublicKey}.mp4
+site/home/hero/{mediaPublicKey}.webp
+site/destinations/{destinationSlug}/{mediaPublicKey}.webp
+
+3. Bucket Privado de Documentos
+Criar um bucket privado para documentos sensíveis.
+
+Nome lógico sugerido:
+
+viafluvial-acervo-digital-private-documents-{env}
+
+Finalidade:
+
+Armazenar documentos de barqueiros, barcos, contratos, autorizações, termos e normas.
+
+Regras:
+
+Nunca deve ser público.
+
+Não deve ser exposto via CDN pública.
+
+Deve ter uniform bucket-level access habilitado.
+
+Deve ter public access prevention enforced.
+
+Deve permitir acesso somente por service accounts autorizadas.
+
+A aplicação deverá acessar esses arquivos por URLs assinadas ou fluxo autenticado.
+
+Deve ter versionamento habilitável.
+
+Deve ter lifecycle para documentos antigos, substituídos ou vencidos, conforme variável.
+
+Estrutura lógica esperada:
+
+owners/{ownerPublicKey}/documents/cadastral/
+owners/{ownerPublicKey}/documents/contracts/
+owners/{ownerPublicKey}/documents/authorizations/
+owners/{ownerPublicKey}/boats/{boatPublicKey}/documents/registration/
+owners/{ownerPublicKey}/boats/{boatPublicKey}/documents/licenses/
+owners/{ownerPublicKey}/boats/{boatPublicKey}/documents/inspections/
+owners/{ownerPublicKey}/boats/{boatPublicKey}/documents/safety/
+owners/{ownerPublicKey}/boats/{boatPublicKey}/documents/norms/
+
+4. Cloud CDN para Mídias Públicas
+Criar a estrutura necessária para disponibilizar mídia pública aprovada via CDN.
+
+Domínio lógico desejado:
+
+cdn.viafluvial.com.br
+
+Regras:
+
+Criar backend bucket apontando para o bucket público de mídia.
+
+Habilitar Cloud CDN.
+
+Criar ou preparar recursos para HTTPS Load Balancer.
+
+Permitir configuração de certificado gerenciado, caso o domínio já esteja apontado.
+
+Expor como output a URL base da CDN.
+
+Não alterar DNS existente automaticamente, a menos que exista variável explícita autorizando isso.
+
+Não criar nem modificar zonas DNS da foundation por padrão.
+
+Não expor bucket privado ou bucket de quarentena na CDN.
+
+5. Service Accounts
+Criar service accounts específicas para o domínio de acervo digital.
+
+Service accounts sugeridas:
+
+sa-acervo-api-{env}
+
+sa-acervo-admin-{env}, opcional
+Permissões:
+
+sa-acervo-api-{env}:
+
+Pode gerar upload controlado.
+
+Pode gravar no bucket de quarentena.
+
+Pode ler metadados necessários.
+
+Pode ler bucket privado apenas se estritamente necessário.
+
+Não deve ter permissão ampla de owner/editor.
+
+Permissões devem seguir o princípio do menor privilégio.
+
+Não conceder roles/editor, roles/owner ou permissões amplas sem necessidade.
+
+6. Processamento Inicial (sem mensageria)
+O projeto não deve criar Pub/Sub, Kafka, filas, subscriptions ou qualquer infraestrutura assíncrona.
+
+O fluxo inicial será controlado diretamente pelo backend do microsserviço api-acervo-digital.
+
+O backend será responsável por:
+
+- receber uploads;
+- gravar arquivos no bucket de quarentena;
+- registrar metadados no banco da aplicação;
+- permitir aprovação ou reprovação administrativa;
+- mover ou copiar mídias aprovadas para o bucket público;
+- manter documentos privados no bucket privado;
+- disponibilizar URLs públicas somente para mídias aprovadas;
+- gerar URLs assinadas para documentos privados, quando necessário.
+
+A infraestrutura GCP deve se limitar aos recursos de armazenamento, CDN, IAM, service accounts, lifecycle, CORS, logs básicos e segurança.
+
+7. Configurações para o Backend
+Este projeto não deve criar Secret Manager inicialmente.
+
+As configurações necessárias para o microsserviço api-acervo-digital serão disponibilizadas como outputs do Terraform e posteriormente configuradas no ambiente da aplicação, por exemplo em .env, Docker Compose, Portainer, GitHub Actions, Kubernetes Secret/ConfigMap ou mecanismo equivalente usado pelo projeto Via Fluvial.
+
+O Terraform deve gerar outputs com:
+
+- nome do bucket de quarentena;
+- nome do bucket público de mídia aprovada;
+- nome do bucket privado de documentos;
+- URL base da CDN;
+- e-mail da service account da API;
+- e-mail da service account de processamento/administração, se houver;
+- nome do backend bucket da CDN;
+- project_id;
+- região.
+
+Não criar secrets no GCP neste momento.
+
+Não commitar arquivos .env reais no repositório.
+
+Fornecer apenas um arquivo .env.example no README ou no repositório da aplicação, sem valores sensíveis reais.
+
+8. APIs GCP Necessárias
+Habilitar somente as APIs necessárias para este módulo, como:
+
+storage.googleapis.com
+
+compute.googleapis.com, caso Cloud CDN/Load Balancer seja criado
+
+logging.googleapis.com
+
+monitoring.googleapis.com
+
+Não habilitar serviços desnecessários.
+
+9. Labels e Governança
+Todos os recursos devem receber labels padronizadas:
+
+project = viafluvial
+domain = acervo
+environment = dsv/hml/prd
+managed_by = terraform
+repository = viafluvial-via-fluvial-gcp-acervo-digital
+data_classification = public/private/restricted, conforme recurso
+cost_center = viafluvial
+
+10. Ambientes
+Criar estrutura compatível com ambientes:
+
+dsv
+hml
+prd
+
+Estrutura sugerida do repositório:
+
+environments/
+dsv/
+backend.tf
+main.tf
+providers.tf
+variables.tf
+terraform.tfvars
+outputs.tf
+
+hml/
+backend.tf
+main.tf
+providers.tf
+variables.tf
+terraform.tfvars
+outputs.tf
+
+prd/
+backend.tf
+main.tf
+providers.tf
+variables.tf
+terraform.tfvars
+outputs.tf
+
+modules/
+storage/
+cdn/
+iam/
+
+11. Backend Remoto
+Usar backend remoto em GCS já existente na foundation, se informado por variável.
+
+Não criar bucket de state novo automaticamente, a menos que exista variável explícita para isso.
+
+O backend deve ser configurável por ambiente.
+
+12. Variáveis Obrigatórias
+Criar variáveis para:
+
+project_id
+
+region
+
+environment
+
+prefix
+
+labels
+
+enable_cdn
+
+enable_versioning
+
+enable_lifecycle
+
+allowed_cors_origins
+
+cdn_domain
+
+public_media_bucket_name
+
+quarantine_bucket_name
+
+private_documents_bucket_name
+
+force_destroy, default false
+
+13. Outputs Obrigatórios
+Gerar outputs para serem consumidos pelos microsserviços:
+
+project_id
+
+public_media_bucket_name
+
+quarantine_bucket_name
+
+private_documents_bucket_name
+
+cdn_base_url
+
+public_media_backend_bucket_name
+
+acervo_api_service_account_email
+
+14. Restrições Críticas
+Não criar nova organização.
+Não criar nova foundation.
+Não criar nova VPC.
+Não criar ou alterar clusters Kubernetes.
+Não alterar Shared VPC existente.
+Não alterar folders existentes.
+Não alterar projetos existentes fora do escopo.
+Não destruir recursos existentes.
+Não usar force_destroy = true por padrão.
+Não usar CPF ou CNPJ em nomes de recursos, buckets, paths públicos ou URLs.
+Não publicar bucket de documentos.
+Não publicar bucket de quarentena.
+Não conceder roles/editor ou roles/owner.
+Não hardcodar credenciais.
+Não colocar arquivos de credenciais no repositório.
+Não alterar DNS automaticamente sem variável explícita.
+Não executar terraform destroy em scripts padrão.
+Não criar recursos fora do projeto informado em project_id.
+
+15. Resultado Esperado
+Gerar um projeto Terraform limpo, modular e seguro, capaz de criar somente a infraestrutura de armazenamento e distribuição do Acervo Digital da Via Fluvial no GCP, respeitando a foundation já existente.
+
+O repositório deve permitir:
+
+terraform init
+terraform validate
+terraform plan
+terraform apply
+
+por ambiente.
+
+O código deve ser simples, legível, modular e comentado apenas onde necessário.
+
+A entrega deve incluir README com:
+
+visão geral
+
+recursos criados
+
+pré-requisitos
+
+variáveis obrigatórias
+
+exemplo de terraform.tfvars
+
+comandos de execução
+
+orientação de segurança
+
+explicação do fluxo Upload → Quarentena → Aprovação → Publicação → CDN
+
+explicação da separação entre mídia pública, quarentena e documentos privados
+
+16. Premissa de Negócio Final
+Este projeto existe para dar suporte ao microsserviço api-acervo-digital da plataforma Via Fluvial, responsável por controlar imagens, vídeos, documentos, aprovações, direitos de uso, documentos de barcos, documentos de barqueiros, mídia de marketing e publicação segura em CDN.
+ 
+O foco é armazenamento, segurança, governança, publicação controlada e integração futura com o backend da plataforma.

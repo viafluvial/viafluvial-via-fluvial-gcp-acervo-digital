@@ -1,0 +1,726 @@
+openapi: 3.1.0
+info:
+  title: Acervo Digital Backend Contract API
+  version: 1.0.0
+  summary: Contrato tecnico OpenAPI para integracao backend com artefatos GCP do Acervo Digital.
+  description: |
+    Especificacao OpenAPI 3.1 para padronizar o fluxo do backend:
+    - upload em quarentena
+    - aprovacao/reprovacao/arquivamento de midia
+    - geracao de URL assinada para documentos privados
+
+    Este contrato deve ser usado em conjunto com:
+    - docs/contrato-backend-acervo-digital.md
+    - docs/integracao-backend-acervo-digital.md
+
+    Regras globais:
+    - Midia publica deve ser entregue via ACERVO_CDN_BASE_URL.
+    - Documentos privados nunca devem ser publicados via CDN.
+    - Transicoes de estado invalidas retornam ACERVO_INVALID_STATE_TRANSITION.
+  contact:
+    name: Via Fluvial Platform Team
+
+servers:
+  - url: https://api-dsv.viafluvial.com.br
+    description: Ambiente DSV (exemplo)
+  - url: https://api-hml.viafluvial.com.br
+    description: Ambiente HML (exemplo)
+  - url: https://api.viafluvial.com.br
+    description: Ambiente PRD (exemplo)
+
+tags:
+  - name: MediaWorkflow
+    description: Operacoes de fluxo de vida da midia
+  - name: PrivateDocuments
+    description: Operacoes de documentos privados
+  - name: Config
+    description: Operacoes para validar contrato de configuracao
+
+security:
+  - bearerAuth: []
+
+paths:
+  /v1/acervo/config:
+    get:
+      tags: [Config]
+      summary: Retorna configuracao efetiva de runtime da integracao do acervo
+      operationId: getAcervoRuntimeConfig
+      responses:
+        '200':
+          description: Configuracao de runtime carregada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeConfigResponse'
+        '500':
+          description: Configuracao ausente/invalida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                missingConfig:
+                  value:
+                    errorCode: ACERVO_CONFIG_MISSING
+                    message: Variavel obrigatoria nao encontrada
+                    details:
+                      variable: ACERVO_BUCKET_PUBLIC_MEDIA
+
+  /v1/acervo/media/uploads:
+    post:
+      tags: [MediaWorkflow]
+      summary: Faz upload para quarentena e registra item como PENDING
+      operationId: uploadToQuarantine
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadMediaRequest'
+      responses:
+        '201':
+          description: Upload efetuado em quarentena
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadMediaResponse'
+        '403':
+          description: Falha de permissao no bucket
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                accessDenied:
+                  value:
+                    errorCode: ACERVO_BUCKET_ACCESS_DENIED
+                    message: Service account sem permissao para gravar no bucket de quarentena
+        '415':
+          description: Content-Type invalido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalidContentType:
+                  value:
+                    errorCode: ACERVO_INVALID_CONTENT_TYPE
+                    message: Tipo de arquivo nao permitido
+        '422':
+          description: Erro de validacao de payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /v1/acervo/media/{mediaPublicKey}/approve:
+    post:
+      tags: [MediaWorkflow]
+      summary: Aprova item PENDING e publica no bucket publico
+      operationId: approveMedia
+      parameters:
+        - $ref: '#/components/parameters/MediaPublicKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveMediaRequest'
+      responses:
+        '200':
+          description: Midia aprovada e publicada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApproveMediaResponse'
+        '404':
+          description: Midia nao encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                notFound:
+                  value:
+                    errorCode: ACERVO_OBJECT_NOT_FOUND
+                    message: Midia nao encontrada
+        '409':
+          description: Transicao de estado invalida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalidTransition:
+                  value:
+                    errorCode: ACERVO_INVALID_STATE_TRANSITION
+                    message: Midia nao esta em estado PENDING
+        '500':
+          description: Falha interna ao construir URL publica
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                cdnBuildError:
+                  value:
+                    errorCode: ACERVO_CDN_URL_BUILD_ERROR
+                    message: Falha ao montar URL de CDN
+
+  /v1/acervo/media/{mediaPublicKey}/reject:
+    post:
+      tags: [MediaWorkflow]
+      summary: Reprova item PENDING
+      operationId: rejectMedia
+      parameters:
+        - $ref: '#/components/parameters/MediaPublicKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectMediaRequest'
+      responses:
+        '200':
+          description: Midia reprovada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RejectMediaResponse'
+        '404':
+          description: Midia nao encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Transicao de estado invalida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /v1/acervo/media/{mediaPublicKey}/archive:
+    post:
+      tags: [MediaWorkflow]
+      summary: Arquiva midia previamente aprovada/reprovada
+      operationId: archiveMedia
+      parameters:
+        - $ref: '#/components/parameters/MediaPublicKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArchiveMediaRequest'
+      responses:
+        '200':
+          description: Midia arquivada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArchiveMediaResponse'
+        '404':
+          description: Midia nao encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Transicao de estado invalida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /v1/acervo/private-documents/uploads:
+    post:
+      tags: [PrivateDocuments]
+      summary: Faz upload de documento privado
+      operationId: uploadPrivateDocument
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadPrivateDocumentRequest'
+      responses:
+        '201':
+          description: Documento privado armazenado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadPrivateDocumentResponse'
+        '403':
+          description: Falha de permissao no bucket
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Erro de validacao
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /v1/acervo/private-documents/{documentPublicKey}/signed-url:
+    post:
+      tags: [PrivateDocuments]
+      summary: Gera URL assinada de curta duracao para documento privado
+      operationId: generatePrivateSignedUrl
+      parameters:
+        - $ref: '#/components/parameters/DocumentPublicKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerateSignedUrlRequest'
+      responses:
+        '200':
+          description: URL assinada emitida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenerateSignedUrlResponse'
+        '404':
+          description: Documento nao encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Falha na geracao da URL assinada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                signedUrlError:
+                  value:
+                    errorCode: ACERVO_SIGNED_URL_ERROR
+                    message: Nao foi possivel gerar URL assinada
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    MediaPublicKey:
+      name: mediaPublicKey
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 3
+        maxLength: 128
+      description: Identificador publico da midia
+    DocumentPublicKey:
+      name: documentPublicKey
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 3
+        maxLength: 128
+      description: Identificador publico do documento privado
+
+  schemas:
+    MediaType:
+      type: string
+      enum: [image, video]
+
+    DomainContext:
+      type: string
+      enum: [accommodation, marketing, site, documents]
+
+    WorkflowStatus:
+      type: string
+      enum: [PENDING, APPROVED, REJECTED, ARCHIVED]
+
+    RuntimeConfig:
+      type: object
+      additionalProperties: false
+      required:
+        - projectId
+        - region
+        - bucketQuarantine
+        - bucketPublicMedia
+        - bucketPrivateDocuments
+        - cdnBaseUrl
+        - serviceAccountApi
+        - serviceAccountAdmin
+      properties:
+        projectId:
+          type: string
+        region:
+          type: string
+        bucketQuarantine:
+          type: string
+        bucketPublicMedia:
+          type: string
+        bucketPrivateDocuments:
+          type: string
+        cdnBaseUrl:
+          type: string
+          format: uri
+        serviceAccountApi:
+          type: string
+          format: email
+        serviceAccountAdmin:
+          type: string
+          format: email
+
+    RuntimeConfigResponse:
+      type: object
+      additionalProperties: false
+      required: [config]
+      properties:
+        config:
+          $ref: '#/components/schemas/RuntimeConfig'
+
+    UploadMediaRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - ownerPublicKey
+        - boatPublicKey
+        - mediaPublicKey
+        - ambienteCodigo
+        - mediaType
+        - originalFileName
+        - contentType
+        - contentBase64
+        - uploadedBy
+      properties:
+        ownerPublicKey:
+          type: string
+          minLength: 3
+          maxLength: 128
+        boatPublicKey:
+          type: string
+          minLength: 3
+          maxLength: 128
+        mediaPublicKey:
+          type: string
+          minLength: 3
+          maxLength: 128
+        ambienteCodigo:
+          type: string
+          minLength: 1
+          maxLength: 80
+        mediaType:
+          $ref: '#/components/schemas/MediaType'
+        originalFileName:
+          type: string
+          minLength: 1
+          maxLength: 255
+        contentType:
+          type: string
+          minLength: 3
+          maxLength: 200
+        contentBase64:
+          type: string
+          description: Conteudo codificado em Base64
+        uploadedBy:
+          type: string
+          minLength: 1
+          maxLength: 128
+        checksumSha256:
+          type: string
+          pattern: '^[a-fA-F0-9]{64}$'
+
+    UploadMediaResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - mediaPublicKey
+        - status
+        - quarantineBucket
+        - quarantineObjectKey
+        - uploadedAt
+      properties:
+        mediaPublicKey:
+          type: string
+        status:
+          $ref: '#/components/schemas/WorkflowStatus'
+        quarantineBucket:
+          type: string
+        quarantineObjectKey:
+          type: string
+        uploadedAt:
+          type: string
+          format: date-time
+
+    ApproveMediaRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - ownerPublicKey
+        - boatPublicKey
+        - ambienteCodigo
+        - approvedBy
+      properties:
+        ownerPublicKey:
+          type: string
+        boatPublicKey:
+          type: string
+        ambienteCodigo:
+          type: string
+        approvedBy:
+          type: string
+        reason:
+          type: string
+          maxLength: 500
+
+    ApproveMediaResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - mediaPublicKey
+        - status
+        - publicBucket
+        - publicObjectKey
+        - publicUrl
+        - approvedAt
+        - approvedBy
+      properties:
+        mediaPublicKey:
+          type: string
+        status:
+          type: string
+          enum: [APPROVED]
+        publicBucket:
+          type: string
+        publicObjectKey:
+          type: string
+        publicUrl:
+          type: string
+          format: uri
+        approvedAt:
+          type: string
+          format: date-time
+        approvedBy:
+          type: string
+
+    RejectMediaRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - rejectedBy
+        - reason
+      properties:
+        rejectedBy:
+          type: string
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 500
+
+    RejectMediaResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - mediaPublicKey
+        - status
+        - rejectedAt
+        - rejectedBy
+      properties:
+        mediaPublicKey:
+          type: string
+        status:
+          type: string
+          enum: [REJECTED]
+        rejectedAt:
+          type: string
+          format: date-time
+        rejectedBy:
+          type: string
+        reason:
+          type: string
+
+    ArchiveMediaRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - archivedBy
+      properties:
+        archivedBy:
+          type: string
+        reason:
+          type: string
+          maxLength: 500
+
+    ArchiveMediaResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - mediaPublicKey
+        - status
+        - archivedAt
+        - archivedBy
+      properties:
+        mediaPublicKey:
+          type: string
+        status:
+          type: string
+          enum: [ARCHIVED]
+        archivedAt:
+          type: string
+          format: date-time
+        archivedBy:
+          type: string
+
+    UploadPrivateDocumentRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - ownerPublicKey
+        - documentPublicKey
+        - category
+        - originalFileName
+        - contentType
+        - contentBase64
+        - uploadedBy
+      properties:
+        ownerPublicKey:
+          type: string
+        boatPublicKey:
+          type: string
+          description: Obrigatorio para categorias de documento por embarcacao
+        documentPublicKey:
+          type: string
+        category:
+          type: string
+          enum:
+            - cadastral
+            - contracts
+            - authorizations
+            - registration
+            - licenses
+            - inspections
+            - safety
+            - norms
+        originalFileName:
+          type: string
+        contentType:
+          type: string
+        contentBase64:
+          type: string
+        uploadedBy:
+          type: string
+        checksumSha256:
+          type: string
+          pattern: '^[a-fA-F0-9]{64}$'
+
+    UploadPrivateDocumentResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - documentPublicKey
+        - privateBucket
+        - privateObjectKey
+        - uploadedAt
+      properties:
+        documentPublicKey:
+          type: string
+        privateBucket:
+          type: string
+        privateObjectKey:
+          type: string
+        uploadedAt:
+          type: string
+          format: date-time
+
+    GenerateSignedUrlRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - requester
+      properties:
+        requester:
+          type: string
+        expiresInSeconds:
+          type: integer
+          minimum: 60
+          maximum: 900
+          default: 300
+          description: Duracao recomendada entre 5 e 15 minutos
+
+    GenerateSignedUrlResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - documentPublicKey
+        - signedUrl
+        - expiresAt
+      properties:
+        documentPublicKey:
+          type: string
+        signedUrl:
+          type: string
+          format: uri
+        expiresAt:
+          type: string
+          format: date-time
+
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - errorCode
+        - message
+      properties:
+        errorCode:
+          type: string
+          enum:
+            - ACERVO_CONFIG_MISSING
+            - ACERVO_BUCKET_ACCESS_DENIED
+            - ACERVO_OBJECT_NOT_FOUND
+            - ACERVO_INVALID_STATE_TRANSITION
+            - ACERVO_CDN_URL_BUILD_ERROR
+            - ACERVO_SIGNED_URL_ERROR
+            - ACERVO_INVALID_CONTENT_TYPE
+            - ACERVO_VALIDATION_ERROR
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+
+x-contract:
+  environments:
+    dsv:
+      projectId: vfa-plataforma-dsv-xxxx
+      region: us-central1
+      bucketQuarantine: viafluvial-acervo-digital-quarantine-dsv
+      bucketPublicMedia: viafluvial-acervo-digital-public-media-dsv
+      bucketPrivateDocuments: viafluvial-acervo-digital-private-documents-dsv
+      cdnBaseUrl: http://<cdn-global-ip-dsv>
+    hml:
+      projectId: vfa-plataforma-hml-xxxx
+      region: us-central1
+      bucketQuarantine: viafluvial-acervo-digital-quarantine-hml
+      bucketPublicMedia: viafluvial-acervo-digital-public-media-hml
+      bucketPrivateDocuments: viafluvial-acervo-digital-private-documents-hml
+      cdnBaseUrl: https://cdn-hml.viafluvial.com.br
+    prd:
+      projectId: vfa-plataforma-prd-k0ru
+      region: us-central1
+      bucketQuarantine: viafluvial-acervo-digital-quarantine-prd
+      bucketPublicMedia: viafluvial-acervo-digital-public-media-prd
+      bucketPrivateDocuments: viafluvial-acervo-digital-private-documents-prd
+      cdnBaseUrl: https://cdn.viafluvial.com.br
+  requiredEnvVars:
+    - ACERVO_GCP_PROJECT_ID
+    - ACERVO_GCP_REGION
+    - ACERVO_BUCKET_QUARANTINE
+    - ACERVO_BUCKET_PUBLIC_MEDIA
+    - ACERVO_BUCKET_PRIVATE_DOCUMENTS
+    - ACERVO_CDN_BASE_URL
+    - ACERVO_API_SA_EMAIL
+    - ACERVO_ADMIN_SA_EMAIL

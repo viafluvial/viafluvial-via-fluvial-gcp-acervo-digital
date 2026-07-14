@@ -1,0 +1,31 @@
+# Terraform local artifacts
+**/.terraform/
+**/.terraform/*
+**/.terraform.tfstate.lock.info
+**/.terraform.lock.hcl
+**/terraform.tfstate
+**/terraform.tfstate.*
+**/tfplan
+**/*.tfplan
+crash.log
+crash.*.log
+
+# Logs locais
+*.log
+**/plan.log
+**/apply.log
+
+# Arquivos do editor e sistema
+.vscode/
+.idea/
+.DS_Store
+
+# Cache e build
+*.tmp
+*.swp
+artifacts/
+
+# Credenciais locais (nao versionar)
+credentials/
+*.pem
+*.p12
