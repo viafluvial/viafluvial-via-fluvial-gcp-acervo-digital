@@ -50,18 +50,18 @@ variable "api_quarantine_roles" {
 }
 
 variable "api_public_media_roles" {
-  description = "Roles da SA de API no bucket de midia publica."
+  description = "Roles da SA de API no bucket de midia publica (publicar grava/copia a midia aprovada)."
   type        = list(string)
   default = [
-    "roles/storage.objectViewer"
+    "roles/storage.objectUser"
   ]
 }
 
 variable "api_private_documents_roles" {
-  description = "Roles da SA de API no bucket de documentos privados."
+  description = "Roles da SA de API no bucket de documentos privados (envio, leitura e remocao de documentos)."
   type        = list(string)
   default = [
-    "roles/storage.objectViewer"
+    "roles/storage.objectUser"
   ]
 }
 
@@ -83,6 +83,20 @@ variable "admin_public_media_roles" {
 
 variable "admin_private_documents_roles" {
   description = "Roles da SA administrativa no bucket de documentos privados."
+  type        = list(string)
+  default = [
+    "roles/storage.objectViewer"
+  ]
+}
+
+variable "enable_public_media_anonymous_read" {
+  description = "Quando true concede leitura anonima (allUsers) no bucket de midia publica."
+  type        = bool
+  default     = false
+}
+
+variable "public_media_anonymous_roles" {
+  description = "Roles anonimas (allUsers) no bucket de midia publica."
   type        = list(string)
   default = [
     "roles/storage.objectViewer"

@@ -94,6 +94,21 @@ variable "public_media_storage_class" {
   default     = "STANDARD"
 }
 
+variable "public_media_public_access_prevention" {
+  description = "Valor de PAP do bucket de midia publica. Use null para remover PAP explicito no bucket e herdar da org policy."
+  type        = string
+  default     = null
+  nullable    = true
+
+  validation {
+    condition = var.public_media_public_access_prevention == null ? true : contains([
+      "enforced",
+      "inherited"
+    ], lower(var.public_media_public_access_prevention))
+    error_message = "public_media_public_access_prevention deve ser null, enforced ou inherited."
+  }
+}
+
 variable "quarantine_storage_class" {
   description = "Classe de armazenamento do bucket de quarentena."
   type        = string

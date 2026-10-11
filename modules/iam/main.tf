@@ -59,3 +59,10 @@ resource "google_storage_bucket_iam_member" "admin_private_documents" {
   role     = each.value
   member   = "serviceAccount:${google_service_account.admin[0].email}"
 }
+
+resource "google_storage_bucket_iam_member" "public_media_anonymous" {
+  for_each = var.enable_public_media_anonymous_read ? toset(var.public_media_anonymous_roles) : toset([])
+  bucket   = var.public_media_bucket_name
+  role     = each.value
+  member   = "allUsers"
+}

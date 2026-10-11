@@ -11,7 +11,12 @@ enable_lifecycle  = true
 force_destroy     = false
 
 create_admin_service_account     = true
-grant_api_private_documents_read = false
+grant_api_private_documents_read = true
+# Bloqueado por org policy de dominio permitido; manter false evita erro 412 no apply.
+enable_public_media_anonymous_read = false
+
+# inherited define explicitamente PAP herdado (nao enforced) no bucket publico.
+public_media_public_access_prevention = "inherited"
 
 quarantine_retention_days              = 30
 private_documents_retention_days       = 3650

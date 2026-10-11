@@ -118,3 +118,22 @@ variable "public_media_noncurrent_retention_days" {
   type        = number
   default     = 90
 }
+
+variable "public_media_public_access_prevention" {
+  description = "Valor de PAP para o bucket de midia publica. Use null para remover PAP explicito no bucket."
+  type        = string
+  default     = null
+  nullable    = true
+}
+
+variable "enable_public_media_anonymous_read" {
+  description = "Quando true concede leitura anonima (allUsers) no bucket de midia publica."
+  type        = bool
+  default     = false
+}
+
+variable "public_media_anonymous_roles" {
+  description = "Roles anonimas (allUsers) no bucket de midia publica."
+  type        = list(string)
+  default     = ["roles/storage.objectViewer"]
+}

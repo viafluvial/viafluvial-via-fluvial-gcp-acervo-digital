@@ -45,7 +45,7 @@ resource "google_storage_bucket" "public_media" {
   location                    = var.region
   storage_class               = var.public_media_storage_class
   uniform_bucket_level_access = true
-  public_access_prevention    = "inherited"
+  public_access_prevention    = var.public_media_public_access_prevention
   force_destroy               = var.force_destroy
   labels                      = local.public_media_labels
 

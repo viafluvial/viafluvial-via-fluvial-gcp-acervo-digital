@@ -55,6 +55,7 @@ module "storage" {
   quarantine_retention_days              = var.quarantine_retention_days
   private_documents_retention_days       = var.private_documents_retention_days
   public_media_noncurrent_retention_days = var.public_media_noncurrent_retention_days
+  public_media_public_access_prevention  = var.public_media_public_access_prevention
   allowed_cors_origins                   = var.allowed_cors_origins
 
   depends_on = [google_project_service.required]
@@ -63,14 +64,16 @@ module "storage" {
 module "iam" {
   source = "../../modules/iam"
 
-  project_id                       = var.project_id
-  environment                      = var.environment
-  prefix                           = var.prefix
-  quarantine_bucket_name           = module.storage.quarantine_bucket_name
-  public_media_bucket_name         = module.storage.public_media_bucket_name
-  private_documents_bucket_name    = module.storage.private_documents_bucket_name
-  create_admin_service_account     = var.create_admin_service_account
-  grant_api_private_documents_read = var.grant_api_private_documents_read
+  project_id                         = var.project_id
+  environment                        = var.environment
+  prefix                             = var.prefix
+  quarantine_bucket_name             = module.storage.quarantine_bucket_name
+  public_media_bucket_name           = module.storage.public_media_bucket_name
+  private_documents_bucket_name      = module.storage.private_documents_bucket_name
+  create_admin_service_account       = var.create_admin_service_account
+  grant_api_private_documents_read   = var.grant_api_private_documents_read
+  enable_public_media_anonymous_read = var.enable_public_media_anonymous_read
+  public_media_anonymous_roles       = var.public_media_anonymous_roles
 
   depends_on = [module.storage]
 }
