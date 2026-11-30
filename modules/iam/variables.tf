@@ -82,10 +82,10 @@ variable "admin_public_media_roles" {
 }
 
 variable "admin_private_documents_roles" {
-  description = "Roles da SA administrativa no bucket de documentos privados."
+  description = "Roles da SA administrativa no bucket de documentos privados. Em producao a API de acervo roda com esta SA (identidade da VM api-worker-1), entao ela precisa gravar e remover documentos."
   type        = list(string)
   default = [
-    "roles/storage.objectViewer"
+    "roles/storage.objectUser"
   ]
 }
 
